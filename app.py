@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import date, datetime
 from functools import wraps
@@ -46,6 +47,7 @@ class Answer(db.Model):
     bookmarked = db.Column(db.Boolean, default=False)
     elapsed_seconds = db.Column(db.Integer, default=0)
     revisit_count = db.Column(db.Integer, default=0)
+    visit_durations = db.Column(db.Text, nullable=True)
     attention = db.Column(db.Boolean, default=False)
     gaze_passage_ms = db.Column(db.Integer, default=0)
     gaze_choices_ms = db.Column(db.Integer, default=0)
@@ -145,6 +147,14 @@ def save_attempt():
         correct_count += int(is_correct)
         confidence = item.get("confidence")
         elapsed = item.get("elapsed_seconds", 0)
+        raw_visit_durations = item.get("visit_durations") or []
+        visit_durations = []
+        if isinstance(raw_visit_durations, list):
+            for value in raw_visit_durations[:3]:
+                try:
+                    visit_durations.append(max(0, int(value or 0)))
+                except (TypeError, ValueError):
+                    visit_durations.append(0)
         attention = is_correct and ((confidence or 0) <= 2 or elapsed >= 55)
         gaze = item.get("gaze") or {}
         gaze_total = sum(max(0, int(gaze.get(k, 0) or 0)) for k in ("passage_ms", "choices_ms", "other_ms"))
@@ -153,7 +163,8 @@ def save_attempt():
         db.session.add(Answer(
             attempt_id=attempt.id, question_no=q["no"], selected=item.get("selected"),
             confidence=confidence, correct=is_correct, bookmarked=item.get("bookmarked", False),
-            elapsed_seconds=elapsed, revisit_count=max(0, int(item.get("revisit_count", 0) or 0)), attention=attention,
+            elapsed_seconds=elapsed, revisit_count=max(0, int(item.get("revisit_count", 0) or 0)),
+            visit_durations=json.dumps(visit_durations), attention=attention,
             gaze_passage_ms=max(0, int(gaze.get("passage_ms", 0) or 0)),
             gaze_choices_ms=max(0, int(gaze.get("choices_ms", 0) or 0)),
             gaze_other_ms=max(0, int(gaze.get("other_ms", 0) or 0)),
@@ -172,10 +183,16 @@ def attempt_json(attempt):
         gaze_total = a.gaze_passage_ms + a.gaze_choices_ms + a.gaze_other_ms
         samples = a.gaze_valid_samples + a.gaze_missing_samples
         pct = lambda value: round(value / gaze_total * 100, 1) if gaze_total else None
+        try:
+            visit_durations = json.loads(a.visit_durations or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            visit_durations = []
+        if not isinstance(visit_durations, list) or not visit_durations:
+            visit_durations = [a.elapsed_seconds or 0]
         return {
             "question_no": a.question_no, "selected": a.selected, "confidence": a.confidence,
             "correct": a.correct, "bookmarked": a.bookmarked, "elapsed_seconds": a.elapsed_seconds,
-            "revisit_count": a.revisit_count or 0,
+            "revisit_count": a.revisit_count or 0, "visit_durations": visit_durations[:3],
             "attention": a.attention, "type": QUESTIONS[a.question_no-1]["type"],
             "gaze": {
                 "passage_ms": a.gaze_passage_ms, "choices_ms": a.gaze_choices_ms,
@@ -223,10 +240,14 @@ with app.app_context():
     # MVP용 경량 마이그레이션: 기존 로컬 DB에도 시선 요약 열을 추가한다.
     from sqlalchemy import inspect, text
     columns = {c["name"] for c in inspect(db.engine).get_columns("answer")}
-    for name in ("gaze_passage_ms", "gaze_choices_ms", "gaze_other_ms", "gaze_valid_samples", "gaze_missing_samples", "revisit_count"):
+    integer_columns = ("gaze_passage_ms", "gaze_choices_ms", "gaze_other_ms", "gaze_valid_samples", "gaze_missing_samples", "revisit_count")
+    for name in integer_columns:
         if name not in columns:
             with db.engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE answer ADD COLUMN {name} INTEGER DEFAULT 0"))
+    if "visit_durations" not in columns:
+        with db.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE answer ADD COLUMN visit_durations TEXT"))
 
 
 if __name__ == "__main__":

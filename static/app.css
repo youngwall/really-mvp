@@ -4,4 +4,30 @@
 .attempt-history{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}.attempt-history h3{margin:0 0 10px}.attempt-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 12px;margin-top:8px;text-align:left;color:var(--ink)}.attempt-item span{display:grid;gap:3px;min-width:0}.attempt-item small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.attempt-item.active{border-color:var(--green);background:var(--green2);box-shadow:inset 3px 0 0 var(--green)}.attempt-item strong{white-space:nowrap;color:var(--green)}
 .cal-path{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}.cal-path line{stroke:#86a393;stroke-width:.55;stroke-dasharray:2 1.4;vector-effect:non-scaling-stroke}.cal-path marker path{fill:#3f6f5a}.cal-copy{z-index:1}.cal-dot{z-index:2;grid-template-rows:auto auto;gap:0;line-height:1}.cal-dot span{font-size:18px}.cal-dot small{font-size:10px;font-weight:800;opacity:.9}.cal-dot.current{width:68px;height:68px;background:#244d3b;border-color:#dce9a9;animation:calPulse 1.15s infinite}.cal-dot:not(.current):not(.done){opacity:.62}.cal-order{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0}.cal-order b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff}.cal-order span{color:var(--green);font-weight:900}@keyframes calPulse{50%{box-shadow:0 0 0 12px rgba(63,111,90,.15),0 8px 24px rgba(33,51,43,.2)}}
 .revisit-count{white-space:nowrap}
+.visit-times{display:inline-flex;align-items:center;vertical-align:middle;white-space:nowrap;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#fbfcfa}
+.visit-times span{display:inline-block;padding:2px 7px;color:var(--ink);font-weight:700}
+.visit-times i{align-self:stretch;width:1px;overflow:hidden;background:var(--line);color:transparent;font-style:normal}
+
+/* 1280x800 quiz layout: keep the page fixed and scroll only long reading text. */
+.shell:has(#quizHome) .topbar{height:64px;padding-inline:34px}
+.shell:has(#quizHome) .content{height:736px;padding:20px 42px 18px;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+.shell:has(#quizHome) .content>.row h2{margin:8px 0 10px}
+.shell:has(#quizHome) .progress{margin:0 0 12px}
+.shell:has(#quizHome) .quiz-grid{min-height:0;height:100%;gap:20px}
+.shell:has(#quizHome) .quiz-grid>.panel{height:100%;min-height:0;padding:22px 28px}
+.shell:has(#quizHome) .quiz-grid>article.panel{display:flex;flex-direction:column;overflow:hidden}
+.shell:has(#quizHome) .quiz-grid>article.panel>h2{flex:0 0 auto;margin:4px 0 16px;font-size:24px;line-height:1.4}
+.shell:has(#quizHome) .passage{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:18px 20px;font-size:19px;line-height:1.65}
+.shell:has(#quizHome) .quiz-grid>aside.panel{overflow:hidden}
+.shell:has(#quizHome) .choices{gap:8px;margin-top:12px}
+.shell:has(#quizHome) .choice{padding:11px 13px}
+.shell:has(#quizHome) .quiz-grid>aside h3{margin:16px 0 12px}
+.shell:has(#quizHome) .quiz-grid>aside .nav{margin-top:14px}
+
+@media (max-height:760px) and (min-width:901px){
+  .shell:has(#quizHome) .topbar{height:58px}
+  .shell:has(#quizHome) .content{height:calc(100vh - 58px);padding-top:14px;padding-bottom:12px}
+  .shell:has(#quizHome) .quiz-grid>.panel{padding:18px 24px}
+  .shell:has(#quizHome) .choice{padding:9px 12px}
+}
 
