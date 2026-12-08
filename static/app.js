@@ -4,7 +4,7 @@ const api=async(url,opt={})=>{const r=await fetch(url,{headers:{'Content-Type':'
 const fmt=s=>`${Math.floor(s/60)}분 ${s%60}초`;
 function layout(inner){return `<div class="shell"><header class="topbar"><div class="brand"><span class="brandmark">✓</span>정말로</div><div class="clock" id="clock"></div><div class="user">${state.user?state.user.name+' 님':''}</div></header><section class="content">${inner}</section></div>`}
 function clock(){const el=document.querySelector('#clock');if(el)el.textContent=new Date().toLocaleString('ko-KR',{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}
-function render(){({login:renderLogin,home:renderHome,target:renderTarget,calibration:renderCalibration,quiz:renderQuiz,results:renderResults,saved:renderSaved,feedback:renderFeedback}[state.route]||renderLogin)();clock()}
+function render(){if(state.route==='home'||state.route==='login')shutdownWebGazer();({login:renderLogin,home:renderHome,target:renderTarget,calibration:renderCalibration,quiz:renderQuiz,results:renderResults,saved:renderSaved,feedback:renderFeedback}[state.route]||renderLogin)();clock()}
 function renderLogin(){app.innerHTML=`<div class="shell login-wrap"><section class="login-art"><div><div class="eyebrow">ARE YOU SURE?</div><h1>맞힌 문제에도<br>이유는 있어.</h1><p>점수 너머의 풀이 습관을 발견하고,<br>다음 시험에서 바꿀 한 가지를 찾아보세요.</p></div><small>시선 처리는 이 기기에서만 진행하며 카메라 영상·얼굴 이미지·원시 좌표는 서버에 저장하지 않습니다.</small></section><section class="login-card"><div class="panel login-panel"><div class="tabs"><button class="tab active" data-mode="login">로그인</button><button class="tab" data-mode="register">회원가입</button></div><h2 id="formTitle">다시 만나서 반가워요</h2><label class="field nameField" hidden>이름<input id="name" placeholder="민준"></label><label class="field">아이디<input id="username" value="demo" autocomplete="username"></label><label class="field">비밀번호<input id="password" value="demo1234" type="password"></label><div class="error" id="error"></div><button class="btn wide" id="submit">로그인</button><div class="helper">처음이라면 회원가입 후 같은 정보로 로그인하세요.</div></div></section>`;let mode='login';document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelector('.nameField').hidden=mode==='login';document.querySelector('#formTitle').textContent=mode==='login'?'다시 만나서 반가워요':'나만의 기록을 시작해요';document.querySelector('#submit').textContent=mode==='login'?'로그인':'계정 만들기'});document.querySelector('#submit').onclick=async()=>{const error=document.querySelector('#error');error.textContent='';try{const body={username:document.querySelector('#username').value,password:document.querySelector('#password').value,name:document.querySelector('#name')?.value};await api('/api/'+mode,{method:'POST',body:JSON.stringify(body)});if(mode==='register'){error.style.color='var(--green)';error.textContent='계정을 만들었어요. 이제 로그인해 주세요.';document.querySelector('[data-mode=login]').click()}else{await boot()}}catch(e){error.style.color='var(--red)';error.textContent=e.message}}}
 async function boot(){try{state.user=await api('/api/me');state.attempts=await api('/api/attempts');state.route='home';render()}catch{state.route='login';render()}}
 function dday(){if(!state.user?.target_date)return '-';return Math.ceil((new Date(state.user.target_date+'T00:00:00')-new Date())/86400000)}
@@ -62,6 +62,34 @@ async function initWebGazer(){
   },500);
 }
 
+function cameraTracks(){
+  const stream=document.getElementById('webgazerVideoFeed')?.srcObject;
+  return stream?.getVideoTracks?.()||[];
+}
+
+function pauseWebGazer(){
+  if(!state.gaze.ready)return;
+  try{webgazer.pause()}catch{}
+  cameraTracks().forEach(track=>track.enabled=false);
+  state.gaze.status='paused';updateGazeStatus();
+}
+
+async function resumeWebGazer(){
+  if(!state.gaze.ready||!['calibration','quiz'].includes(state.route))return;
+  cameraTracks().forEach(track=>track.enabled=true);
+  try{await webgazer.resume()}catch{}
+  state.gaze.lastSampleAt=performance.now();state.gaze.status='tracking';updateGazeStatus();
+}
+
+function shutdownWebGazer(){
+  clearInterval(state.gaze.timer);state.gaze.timer=null;
+  cameraTracks().forEach(track=>track.stop());
+  if(window.webgazer&&state.gaze.ready){try{webgazer.end()}catch{}}
+  document.getElementById('webgazerVideoContainer')?.remove();
+  document.getElementById('webgazerGazeDot')?.remove();
+  state.gaze={enabled:false,ready:false,calibrated:false,status:'off',lastSampleAt:0,timer:null};
+}
+
 async function startQuiz(){
   state.questions=await api('/api/questions');state.answers={};state.current=0;
   state.startedAt=null;state.qStartedAt=null;calibrationClicks=0;state.route='calibration';render();
@@ -102,7 +130,8 @@ async function submitQuiz(){
 
 function gazeBars(g){
   if(g?.passage_pct==null)return '<div class="meta">시선 정보 없음</div>';
-  return `<div class="gaze-bars">${[['지문',g.passage_pct],['선택지',g.choices_pct],['기타',g.other_pct]].map(x=>`<div class="gaze-bar"><span>${x[0]}</span><span class="gaze-track"><span class="gaze-fill" style="display:block;width:${x[1]}%"></span></span><b>${x[1]}%</b></div>`).join('')}<div class="meta">누락 ${g.missing_pct??0}%</div></div>`;
+  const gazeTime=ms=>`${Math.floor((ms||0)/60000)}분 ${Math.floor(((ms||0)%60000)/1000)}초`;
+  return `<div class="gaze-bars">${[['지문',g.passage_pct,g.passage_ms],['선택지',g.choices_pct,g.choices_ms],['기타',g.other_pct,g.other_ms]].map(x=>`<div class="gaze-bar"><span>${x[0]}</span><span class="gaze-track"><span class="gaze-fill" style="display:block;width:${x[1]}%"></span></span><b>${x[1]}% · ${gazeTime(x[2])}</b></div>`).join('')}<div class="meta">누락 ${g.missing_pct??0}%</div></div>`;
 }
 
 function renderResults(){
@@ -111,3 +140,8 @@ function renderResults(){
   app.innerHTML=layout(`<div class="row"><div><div class="eyebrow">RESULT CHECK</div><h1 class="title">지난 결과</h1></div><button class="btn ghost" data-go="home">홈으로</button></div><div class="results"><aside class="panel"><div class="meta">${r.exam_name}</div><div class="score">${r.score}<small style="font-size:22px">점</small></div><p>${r.correct_count}/${r.total}문항 정답 · ${fmt(r.elapsed_seconds)}</p><hr style="border:0;border-top:1px solid var(--line)"><p class="meta">정답이어도 확신도가 낮거나 선택지 시선 40% 이상, 오래 머문 문항은 ‘주의’로 표시됩니다.</p><button class="btn wide" id="toFeedback">전체 해석 보기 →</button></aside><article class="panel"><div class="filterbar">${[['all','전체'],['wrong','오답'],['attention','정답이지만 주의'],['bookmark','책갈피']].map(x=>`<button class="tab ${state.filter===x[0]?'active':''}" data-filter="${x[0]}">${x[1]}</button>`).join('')}</div>${rows.length?rows.map(a=>`<div class="result-row gaze-row"><strong>${a.question_no}번</strong><div><span class="badge ${a.correct?'':'bad'}">${a.correct?'정답':'오답'}</span> ${a.attention?'<span class="badge attn">주의</span>':''}<div class="meta">${a.type} · 확신 ${a.confidence||'—'} · ${fmt(a.elapsed_seconds)}</div></div>${gazeBars(a.gaze)}<div>${a.bookmarked?'★ 저장':''}</div></div>`).join(''):'<div class="empty">해당하는 문항이 없어요.</div>'}</article></div>`);
   bindNav();document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;render()});document.querySelector('#toFeedback').onclick=()=>{state.route='feedback';render()};
 }
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pauseWebGazer();else resumeWebGazer();
+});
+window.addEventListener('pagehide',shutdownWebGazer);
