@@ -25,7 +25,7 @@ function toast(msg){document.querySelector('.shell').insertAdjacentHTML('beforee
 boot();setInterval(clock,60000);
 
 // WebGazer MVP: 영상/얼굴/원시 좌표는 전송하지 않고 문항별 영역 집계만 보관한다.
-const calibrationPoints=[[8,12],[50,10],[92,12],[10,82],[90,82]];
+const calibrationPoints=[[8,12],[50,10],[92,12],[90,82],[10,82]];
 let calibrationClicks=0;
 
 async function initWebGazer(){
@@ -97,7 +97,9 @@ async function startQuiz(){
 
 function renderCalibration(){
   const ready=state.gaze.ready;
-  app.innerHTML=layout(`<div class="calibration"><div class="cal-copy"><div><div class="eyebrow">GAZE CALIBRATION</div><h1 class="title">화면의 점을 차례로 눌러주세요</h1><p class="subtitle">태블릿을 편하게 세우고 얼굴을 화면 중앙에 맞춰 주세요.<br>영상은 저장하거나 서버로 전송하지 않습니다.</p>${ready?'<p class="meta">각 점을 3번씩 누르면 보정이 완료됩니다.</p>':`<button class="btn" id="enableGaze">카메라 허용하고 시선 보정 시작</button><button class="btn ghost" id="skipGaze" style="margin-left:8px">시선 없이 시작</button><div class="error" id="gazeError"></div>`}</div></div>${ready?calibrationPoints.map((p,i)=>`<button class="cal-dot" data-cal="${i}" style="left:${p[0]}%;top:${p[1]}%">${Math.min(3,Math.max(0,calibrationClicks-i*3))}/3</button>`).join(''):''}</div>`);
+  const expected=Math.floor(calibrationClicks/3);
+  const arrows=ready?`<svg class="cal-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="calArrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 Z"></path></marker></defs>${calibrationPoints.slice(0,-1).map((p,i)=>`<line x1="${p[0]}" y1="${p[1]}" x2="${calibrationPoints[i+1][0]}" y2="${calibrationPoints[i+1][1]}" marker-end="url(#calArrow)"></line>`).join('')}</svg>`:'';
+  app.innerHTML=layout(`<div class="calibration">${arrows}<div class="cal-copy"><div><div class="eyebrow">GAZE CALIBRATION</div><h1 class="title">화살표 순서대로 점을 봐주세요</h1><p class="subtitle">태블릿을 편하게 세우고 얼굴을 화면 중앙에 맞춰 주세요.<br>영상은 저장하거나 서버로 전송하지 않습니다.</p>${ready?'<div class="cal-order"><b>1</b><span>→</span><b>2</b><span>→</span><b>3</b><span>→</span><b>4</b><span>→</span><b>5</b></div><p class="meta">현재 강조된 점을 바라보며 3번 눌러주세요.</p>':`<button class="btn" id="enableGaze">카메라 허용하고 시선 보정 시작</button><button class="btn ghost" id="skipGaze" style="margin-left:8px">시선 없이 시작</button><div class="error" id="gazeError"></div>`}</div></div>${ready?calibrationPoints.map((p,i)=>{const count=Math.min(3,Math.max(0,calibrationClicks-i*3));return `<button class="cal-dot ${i<expected?'done':''} ${i===expected?'current':''}" data-cal="${i}" style="left:${p[0]}%;top:${p[1]}%"><span>${i+1}</span><small>${count}/3</small></button>`}).join(''):''}</div>`);
   if(!ready){
     document.querySelector('#enableGaze').onclick=async()=>{const b=document.querySelector('#enableGaze');b.disabled=true;b.textContent='카메라 준비 중…';try{await initWebGazer();render()}catch(e){state.gaze.enabled=false;state.gaze.status='off';document.querySelector('#gazeError').textContent='카메라를 시작하지 못했어요. 권한과 조명을 확인하거나 시선 없이 시작해 주세요.';b.disabled=false;b.textContent='다시 시도'}};
     document.querySelector('#skipGaze').onclick=()=>beginQuestions(false);return;
