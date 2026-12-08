@@ -25,6 +25,9 @@ class MvpFlowTest(unittest.TestCase):
         self.assertTrue(detail["answers"][2]["attention"])
         self.assertIsNotNone(detail["answers"][2]["gaze"]["choices_pct"])
         self.assertEqual(len(self.client.get("/api/saved").get_json()), 1)
+        second = self.client.post("/api/attempts", json={"answers": answers, "elapsed_seconds": 120})
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/attempts").get_json()), 2)
 
 
 if __name__ == "__main__":
