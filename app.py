@@ -32,7 +32,6 @@ class Attempt(db.Model):
     score = db.Column(db.Integer, nullable=False)
     correct_count = db.Column(db.Integer, nullable=False)
     elapsed_seconds = db.Column(db.Integer, nullable=False)
-    return_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     feedback = db.Column(db.String(255), nullable=True)
 
@@ -46,6 +45,7 @@ class Answer(db.Model):
     correct = db.Column(db.Boolean, nullable=False)
     bookmarked = db.Column(db.Boolean, default=False)
     elapsed_seconds = db.Column(db.Integer, default=0)
+    revisit_count = db.Column(db.Integer, default=0)
     attention = db.Column(db.Boolean, default=False)
     gaze_passage_ms = db.Column(db.Integer, default=0)
     gaze_choices_ms = db.Column(db.Integer, default=0)
@@ -136,11 +136,7 @@ def save_attempt():
     payload = request.get_json()
     submitted = payload.get("answers", [])
     correct_count = 0
-    attempt = Attempt(
-        user_id=session["user_id"], exam_name="정말로 영어 미니 모의고사",
-        score=0, correct_count=0, elapsed_seconds=payload.get("elapsed_seconds", 0),
-        return_count=max(0, int(payload.get("return_count", 0) or 0)),
-    )
+    attempt = Attempt(user_id=session["user_id"], exam_name="정말로 영어 미니 모의고사", score=0, correct_count=0, elapsed_seconds=payload.get("elapsed_seconds", 0))
     db.session.add(attempt)
     db.session.flush()
     for item in submitted:
@@ -157,7 +153,7 @@ def save_attempt():
         db.session.add(Answer(
             attempt_id=attempt.id, question_no=q["no"], selected=item.get("selected"),
             confidence=confidence, correct=is_correct, bookmarked=item.get("bookmarked", False),
-            elapsed_seconds=elapsed, attention=attention,
+            elapsed_seconds=elapsed, revisit_count=max(0, int(item.get("revisit_count", 0) or 0)), attention=attention,
             gaze_passage_ms=max(0, int(gaze.get("passage_ms", 0) or 0)),
             gaze_choices_ms=max(0, int(gaze.get("choices_ms", 0) or 0)),
             gaze_other_ms=max(0, int(gaze.get("other_ms", 0) or 0)),
@@ -179,6 +175,7 @@ def attempt_json(attempt):
         return {
             "question_no": a.question_no, "selected": a.selected, "confidence": a.confidence,
             "correct": a.correct, "bookmarked": a.bookmarked, "elapsed_seconds": a.elapsed_seconds,
+            "revisit_count": a.revisit_count or 0,
             "attention": a.attention, "type": QUESTIONS[a.question_no-1]["type"],
             "gaze": {
                 "passage_ms": a.gaze_passage_ms, "choices_ms": a.gaze_choices_ms,
@@ -188,7 +185,7 @@ def attempt_json(attempt):
                 "missing_pct": round(a.gaze_missing_samples / samples * 100, 1) if samples else None,
             },
         }
-    return {"id": attempt.id, "exam_name": attempt.exam_name, "score": attempt.score, "correct_count": attempt.correct_count, "total": len(QUESTIONS), "elapsed_seconds": attempt.elapsed_seconds, "return_count": attempt.return_count or 0, "created_at": attempt.created_at.isoformat(), "feedback": attempt.feedback, "answers": [answer_data(a) for a in answers]}
+    return {"id": attempt.id, "exam_name": attempt.exam_name, "score": attempt.score, "correct_count": attempt.correct_count, "total": len(QUESTIONS), "elapsed_seconds": attempt.elapsed_seconds, "created_at": attempt.created_at.isoformat(), "feedback": attempt.feedback, "answers": [answer_data(a) for a in answers]}
 
 
 @app.get("/api/attempts")
@@ -226,14 +223,10 @@ with app.app_context():
     # MVP용 경량 마이그레이션: 기존 로컬 DB에도 시선 요약 열을 추가한다.
     from sqlalchemy import inspect, text
     columns = {c["name"] for c in inspect(db.engine).get_columns("answer")}
-    for name in ("gaze_passage_ms", "gaze_choices_ms", "gaze_other_ms", "gaze_valid_samples", "gaze_missing_samples"):
+    for name in ("gaze_passage_ms", "gaze_choices_ms", "gaze_other_ms", "gaze_valid_samples", "gaze_missing_samples", "revisit_count"):
         if name not in columns:
             with db.engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE answer ADD COLUMN {name} INTEGER DEFAULT 0"))
-    attempt_columns = {c["name"] for c in inspect(db.engine).get_columns("attempt")}
-    if "return_count" not in attempt_columns:
-        with db.engine.begin() as conn:
-            conn.execute(text("ALTER TABLE attempt ADD COLUMN return_count INTEGER DEFAULT 0"))
 
 
 if __name__ == "__main__":
