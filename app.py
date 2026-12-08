@@ -32,6 +32,7 @@ class Attempt(db.Model):
     score = db.Column(db.Integer, nullable=False)
     correct_count = db.Column(db.Integer, nullable=False)
     elapsed_seconds = db.Column(db.Integer, nullable=False)
+    return_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     feedback = db.Column(db.String(255), nullable=True)
 
@@ -135,7 +136,11 @@ def save_attempt():
     payload = request.get_json()
     submitted = payload.get("answers", [])
     correct_count = 0
-    attempt = Attempt(user_id=session["user_id"], exam_name="정말로 영어 미니 모의고사", score=0, correct_count=0, elapsed_seconds=payload.get("elapsed_seconds", 0))
+    attempt = Attempt(
+        user_id=session["user_id"], exam_name="정말로 영어 미니 모의고사",
+        score=0, correct_count=0, elapsed_seconds=payload.get("elapsed_seconds", 0),
+        return_count=max(0, int(payload.get("return_count", 0) or 0)),
+    )
     db.session.add(attempt)
     db.session.flush()
     for item in submitted:
@@ -183,7 +188,7 @@ def attempt_json(attempt):
                 "missing_pct": round(a.gaze_missing_samples / samples * 100, 1) if samples else None,
             },
         }
-    return {"id": attempt.id, "exam_name": attempt.exam_name, "score": attempt.score, "correct_count": attempt.correct_count, "total": len(QUESTIONS), "elapsed_seconds": attempt.elapsed_seconds, "created_at": attempt.created_at.isoformat(), "feedback": attempt.feedback, "answers": [answer_data(a) for a in answers]}
+    return {"id": attempt.id, "exam_name": attempt.exam_name, "score": attempt.score, "correct_count": attempt.correct_count, "total": len(QUESTIONS), "elapsed_seconds": attempt.elapsed_seconds, "return_count": attempt.return_count or 0, "created_at": attempt.created_at.isoformat(), "feedback": attempt.feedback, "answers": [answer_data(a) for a in answers]}
 
 
 @app.get("/api/attempts")
@@ -225,6 +230,10 @@ with app.app_context():
         if name not in columns:
             with db.engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE answer ADD COLUMN {name} INTEGER DEFAULT 0"))
+    attempt_columns = {c["name"] for c in inspect(db.engine).get_columns("attempt")}
+    if "return_count" not in attempt_columns:
+        with db.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE attempt ADD COLUMN return_count INTEGER DEFAULT 0"))
 
 
 if __name__ == "__main__":

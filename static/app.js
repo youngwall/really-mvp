@@ -1,5 +1,15 @@
 const app=document.querySelector('#app');
-const state={user:null,route:'login',questions:[],answers:{},startedAt:null,qStartedAt:null,current:0,attempts:[],result:null,filter:'all',gaze:{enabled:false,ready:false,calibrated:false,status:'off',lastSampleAt:0,timer:null}};
+const state={user:null,route:'login',questions:[],answers:{},startedAt:null,qStartedAt:null,current:0,attempts:[],result:null,filter:'all',returnCount:0,awayFromQuiz:false,gaze:{enabled:false,ready:false,calibrated:false,status:'off',lastSampleAt:0,timer:null}};
+
+function markQuizAway(){
+  if(state.route==='quiz'&&state.startedAt)state.awayFromQuiz=true;
+}
+function markQuizReturn(){
+  if(state.route==='quiz'&&state.startedAt&&state.awayFromQuiz){state.returnCount++;state.awayFromQuiz=false;}
+}
+document.addEventListener('visibilitychange',()=>document.hidden?markQuizAway():markQuizReturn());
+window.addEventListener('blur',markQuizAway);
+window.addEventListener('focus',()=>{if(!document.hidden)markQuizReturn()});
 const api=async(url,opt={})=>{const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opt});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'요청을 처리하지 못했어요.');return data};
 const fmt=s=>`${Math.floor(s/60)}분 ${s%60}초`;
 function layout(inner){return `<div class="shell"><header class="topbar"><div class="brand"><span class="brandmark">✓</span>정말로</div><div class="clock" id="clock"></div><div class="user">${state.user?state.user.name+' 님':''}</div></header><section class="content">${inner}</section></div>`}
@@ -92,7 +102,7 @@ function shutdownWebGazer(){
 
 async function startQuiz(){
   state.questions=await api('/api/questions');state.answers={};state.current=0;
-  state.startedAt=null;state.qStartedAt=null;calibrationClicks=0;state.route='calibration';render();
+  state.startedAt=null;state.qStartedAt=null;state.returnCount=0;state.awayFromQuiz=false;calibrationClicks=0;state.route='calibration';render();
 }
 
 function renderCalibration(){
@@ -127,7 +137,7 @@ function renderQuiz(){
 async function submitQuiz(){
   state.gaze.enabled=false;clearInterval(state.gaze.timer);if(window.webgazer&&state.gaze.ready)webgazer.pause();
   const answers=state.questions.map(q=>({question_no:q.no,...(state.answers[q.no]||{})}));const elapsed_seconds=Math.round((Date.now()-state.startedAt)/1000);
-  const r=await api('/api/attempts',{method:'POST',body:JSON.stringify({answers,elapsed_seconds})});state.attempts=await api('/api/attempts');await openResult(r.attempt_id);
+  const r=await api('/api/attempts',{method:'POST',body:JSON.stringify({answers,elapsed_seconds,return_count:state.returnCount})});state.attempts=await api('/api/attempts');await openResult(r.attempt_id);
 }
 
 function gazeBars(g){
@@ -139,7 +149,7 @@ function gazeBars(g){
 function renderResults(){
   if(!state.result&&state.attempts.length){openResult(state.attempts[0].id);return}const r=state.result;if(!r){app.innerHTML=layout(`<div class="empty"><h2>아직 결과가 없어요</h2><button class="btn" data-go="home">홈으로</button></div>`);bindNav();return}
   const rows=r.answers.filter(a=>state.filter==='all'||state.filter==='wrong'&&!a.correct||state.filter==='attention'&&a.attention||state.filter==='bookmark'&&a.bookmarked);
-  app.innerHTML=layout(`<div class="row"><div><div class="eyebrow">RESULT CHECK</div><h1 class="title">지난 결과</h1></div><button class="btn ghost" data-go="home">홈으로</button></div><div class="results"><aside class="panel"><div class="meta">${r.exam_name}</div><div class="score">${r.score}<small style="font-size:22px">점</small></div><p>${r.correct_count}/${r.total}문항 정답 · ${fmt(r.elapsed_seconds)}</p><hr style="border:0;border-top:1px solid var(--line)"><p class="meta">정답이어도 확신도가 낮거나 선택지 시선 40% 이상, 오래 머문 문항은 ‘주의’로 표시됩니다.</p><button class="btn wide" id="toFeedback">전체 해석 보기 →</button></aside><article class="panel"><div class="filterbar">${[['all','전체'],['wrong','오답'],['attention','정답이지만 주의'],['bookmark','책갈피']].map(x=>`<button class="tab ${state.filter===x[0]?'active':''}" data-filter="${x[0]}">${x[1]}</button>`).join('')}</div>${rows.length?rows.map(a=>`<div class="result-row gaze-row"><strong>${a.question_no}번</strong><div><span class="badge ${a.correct?'':'bad'}">${a.correct?'정답':'오답'}</span> ${a.attention?'<span class="badge attn">주의</span>':''}<div class="meta">${a.type} · 확신 ${a.confidence||'—'} · ${fmt(a.elapsed_seconds)}</div></div>${gazeBars(a.gaze)}<div>${a.bookmarked?'★ 저장':''}</div></div>`).join(''):'<div class="empty">해당하는 문항이 없어요.</div>'}</article></div>`);
+  app.innerHTML=layout(`<div class="row"><div><div class="eyebrow">RESULT CHECK</div><h1 class="title">지난 결과</h1></div><button class="btn ghost" data-go="home">홈으로</button></div><div class="results"><aside class="panel"><div class="meta">${r.exam_name}</div><div class="score">${r.score}<small style="font-size:22px">점</small></div><p>${r.correct_count}/${r.total}문항 정답 · ${fmt(r.elapsed_seconds)}</p><p><span class="badge attn">화면 복귀 ${r.return_count||0}회</span></p><hr style="border:0;border-top:1px solid var(--line)"><p class="meta">문제풀이 중 다른 탭이나 앱으로 나갔다가 돌아온 횟수입니다.</p><p class="meta">정답이어도 확신도가 낮거나 선택지 시선 40% 이상, 오래 머문 문항은 ‘주의’로 표시됩니다.</p><button class="btn wide" id="toFeedback">전체 해석 보기 →</button></aside><article class="panel"><div class="filterbar">${[['all','전체'],['wrong','오답'],['attention','정답이지만 주의'],['bookmark','책갈피']].map(x=>`<button class="tab ${state.filter===x[0]?'active':''}" data-filter="${x[0]}">${x[1]}</button>`).join('')}</div>${rows.length?rows.map(a=>`<div class="result-row gaze-row"><strong>${a.question_no}번</strong><div><span class="badge ${a.correct?'':'bad'}">${a.correct?'정답':'오답'}</span> ${a.attention?'<span class="badge attn">주의</span>':''}<div class="meta">${a.type} · 확신 ${a.confidence||'—'} · ${fmt(a.elapsed_seconds)}</div></div>${gazeBars(a.gaze)}<div>${a.bookmarked?'★ 저장':''}</div></div>`).join(''):'<div class="empty">해당하는 문항이 없어요.</div>'}</article></div>`);
   const history=document.createElement('div');
   history.className='attempt-history';
   history.innerHTML=`<h3>응시 기록</h3>${state.attempts.map((attempt,index)=>`<button class="attempt-item ${attempt.id===r.id?'active':''}" data-attempt-id="${attempt.id}"><span><b>${index===0?'최근 결과':new Date(attempt.created_at).toLocaleDateString('ko-KR')}</b><small>${attempt.exam_name}</small></span><strong>${attempt.score}점</strong></button>`).join('')}`;
