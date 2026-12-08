@@ -1,0 +1,12 @@
+.venv/
+.env
+instance/
+__pycache__/
+.docx_extract/
+*.pyc
+.webgazer/
+webgazer-*.tgz
+*.hwp
+*.docx
+
+

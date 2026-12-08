@@ -1,0 +1,16 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: really
+      MYSQL_USER: really
+      MYSQL_PASSWORD: really
+      MYSQL_ROOT_PASSWORD: really-root
+    ports:
+      - "3306:3306"
+    volumes:
+      - really_mysql:/var/lib/mysql
+
+volumes:
+  really_mysql:
+
