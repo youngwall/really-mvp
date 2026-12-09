@@ -48,3 +48,13 @@ WebGazer 3.5.3은 프로젝트에 로컬로 포함되어 있으며 GPLv3 라이�
 
 WebGazer.js의 GPLv3 조건에 맞춰 이 저장소는 GPL-3.0으로 배포합니다. 자세한 내용은 `LICENSE`와 `THIRD_PARTY_NOTICES.md`를 확인하세요.
 
+MediaPipe Face Mesh 런타임은 Apache-2.0으로 배포되며 라이선스 원문은 `static/vendor/mediapipe/LICENSE`에 포함되어 있습니다.
+
+## 공개 및 운영 전 확인
+
+- 개인정보와 카메라 처리 방식: `PRIVACY.md`
+- 운영 보안 주의사항: `SECURITY.md`
+- 저장소 공개 전 최종 확인: `PUBLIC_RELEASE_CHECKLIST.md`
+
+이 프로젝트는 교육용 MVP입니다. 실제 학생 데이터를 수집하기 전에 개인정보 처리방침, 보관·삭제 절차, HTTPS와 운영용 비밀키를 설정하고 필요한 연구윤리 검토를 진행해야 합니다.
+

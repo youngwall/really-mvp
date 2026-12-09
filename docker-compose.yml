@@ -4,8 +4,8 @@ services:
     environment:
       MYSQL_DATABASE: really
       MYSQL_USER: really
-      MYSQL_PASSWORD: really
-      MYSQL_ROOT_PASSWORD: really-root
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-really-local-only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-really-root-local-only}
     ports:
       - "3306:3306"
     volumes:

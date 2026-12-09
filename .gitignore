@@ -8,5 +8,6 @@ __pycache__/
 webgazer-*.tgz
 *.hwp
 *.docx
+document_work/
 
 
