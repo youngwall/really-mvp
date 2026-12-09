@@ -184,8 +184,11 @@ def attempt_json(attempt):
     answers = Answer.query.filter_by(attempt_id=attempt.id).order_by(Answer.question_no).all()
     def answer_data(a):
         gaze_total = a.gaze_passage_ms + a.gaze_choices_ms + a.gaze_other_ms
+        elapsed_ms = max(0, (a.elapsed_seconds or 0) * 1000)
+        tracking_total = max(elapsed_ms, gaze_total)
+        untracked_ms = max(0, tracking_total - gaze_total)
         samples = a.gaze_valid_samples + a.gaze_missing_samples
-        pct = lambda value: round(value / gaze_total * 100, 1) if gaze_total else None
+        pct = lambda value: round(value / tracking_total * 100, 1) if tracking_total else None
         try:
             visit_durations = json.loads(a.visit_durations or "[]")
         except (TypeError, ValueError, json.JSONDecodeError):
@@ -202,6 +205,7 @@ def attempt_json(attempt):
                 "other_ms": a.gaze_other_ms, "valid_samples": a.gaze_valid_samples,
                 "missing_samples": a.gaze_missing_samples, "passage_pct": pct(a.gaze_passage_ms),
                 "choices_pct": pct(a.gaze_choices_ms), "other_pct": pct(a.gaze_other_ms),
+                "untracked_ms": untracked_ms, "untracked_pct": pct(untracked_ms),
                 "missing_pct": round(a.gaze_missing_samples / samples * 100, 1) if samples else None,
             },
         }

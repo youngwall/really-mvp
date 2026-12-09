@@ -24,6 +24,8 @@ class MvpFlowTest(unittest.TestCase):
         self.assertEqual(detail["score"], 100)
         self.assertTrue(detail["answers"][2]["attention"])
         self.assertIsNotNone(detail["answers"][2]["gaze"]["choices_pct"])
+        self.assertEqual(detail["answers"][2]["gaze"]["untracked_ms"], 57600)
+        self.assertIsNotNone(detail["answers"][2]["gaze"]["untracked_pct"])
         self.assertEqual(len(self.client.get("/api/saved").get_json()), 1)
         second = self.client.post("/api/attempts", json={"answers": answers, "elapsed_seconds": 120})
         self.assertEqual(second.status_code, 200)

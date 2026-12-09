@@ -151,10 +151,16 @@ async function submitQuiz(){
   const r=await api('/api/attempts',{method:'POST',body:JSON.stringify({answers,elapsed_seconds})});state.attempts=await api('/api/attempts');await openResult(r.attempt_id,true);
 }
 
-function gazeBars(g){
+function gazeBars(g,elapsedSeconds){
   if(g?.passage_pct==null)return '<div class="meta">시선 정보 없음</div>';
   const gazeTime=ms=>`${Math.floor((ms||0)/60000)}분 ${Math.floor(((ms||0)%60000)/1000)}초`;
-  return `<div class="gaze-bars">${[['지문',g.passage_pct,g.passage_ms],['선택지',g.choices_pct,g.choices_ms],['기타',g.other_pct,g.other_ms]].map(x=>`<div class="gaze-bar"><span>${x[0]}</span><span class="gaze-track"><span class="gaze-fill" style="display:block;width:${x[1]}%"></span></span><b>${x[1]}% · ${gazeTime(x[2])}</b></div>`).join('')}<div class="meta">누락 ${g.missing_pct??0}%</div></div>`;
+  const measured=[g.passage_ms,g.choices_ms,g.other_ms].map(ms=>Math.floor((ms||0)/1000));
+  const measuredSeconds=measured.reduce((sum,seconds)=>sum+seconds,0);
+  const totalSeconds=Math.max(0,Math.round(elapsedSeconds||0));
+  const untrackedSeconds=Math.max(0,totalSeconds-measuredSeconds);
+  const displayPct=seconds=>totalSeconds?Math.round(seconds/totalSeconds*1000)/10:0;
+  const rows=[['지문',displayPct(measured[0]),measured[0]*1000,''],['선택지',displayPct(measured[1]),measured[1]*1000,''],['기타',displayPct(measured[2]),measured[2]*1000,''],['미측정',displayPct(untrackedSeconds),untrackedSeconds*1000,'untracked']];
+  return `<div class="gaze-bars">${rows.map(x=>`<div class="gaze-bar"><span>${x[0]}</span><span class="gaze-track"><span class="gaze-fill ${x[3]}" style="display:block;width:${x[1]||0}%"></span></span><b>${x[1]??0}% · ${gazeTime(x[2])}</b></div>`).join('')}<div class="gaze-total"><span>총 체류</span><b>${gazeTime(totalSeconds*1000)}</b></div></div>`;
 }
 
 function visitTimes(answer){
@@ -165,7 +171,7 @@ function visitTimes(answer){
 function renderResults(){
   if(!state.result&&state.attempts.length){openResult(state.attempts[0].id);return}const r=state.result;if(!r){app.innerHTML=layout(`<div class="empty"><h2>아직 결과가 없어요</h2><button class="btn" data-go="home">홈으로</button></div>`);bindNav();return}
   const rows=r.answers.filter(a=>state.filter==='all'||state.filter==='wrong'&&!a.correct||state.filter==='attention'&&a.attention||state.filter==='bookmark'&&a.bookmarked);
-  app.innerHTML=layout(`<div class="row"><div><div class="eyebrow">RESULT CHECK</div><h1 class="title">지난 결과</h1></div><button class="btn ghost" data-go="home">홈으로</button></div><div class="results"><aside class="panel"><div class="meta">${r.exam_name}</div><div class="score">${r.score}<small style="font-size:22px">점</small></div><p>${r.correct_count}/${r.total}문항 정답 · ${fmt(r.elapsed_seconds)}</p><hr style="border:0;border-top:1px solid var(--line)"><p class="meta">각 문제를 떠난 뒤 다시 돌아와 확인한 횟수를 문항별로 표시합니다.</p><p class="meta">정답이어도 확신도가 낮거나 선택지 시선 40% 이상, 오래 머문 문항은 ‘주의’로 표시됩니다.</p><button class="btn wide" id="toFeedback">전체 해석 보기 →</button></aside><article class="panel"><div class="filterbar">${[['all','전체'],['wrong','오답'],['attention','정답이지만 주의'],['bookmark','책갈피']].map(x=>`<button class="tab ${state.filter===x[0]?'active':''}" data-filter="${x[0]}">${x[1]}</button>`).join('')}</div>${rows.length?rows.map(a=>`<div class="result-row gaze-row"><strong>${a.question_no}번</strong><div><span class="badge ${a.correct?'':'bad'}">${a.correct?'정답':'오답'}</span> ${a.attention?'<span class="badge attn">주의</span>':''}<div class="meta">${a.type} · 확신 ${a.confidence||'—'} · ${fmt(a.elapsed_seconds)} · <span class="revisit-count">다시 본 횟수 ${a.revisit_count||0}회</span></div></div>${gazeBars(a.gaze)}<div>${a.bookmarked?'★ 저장':''}</div></div>`).join(''):'<div class="empty">해당하는 문항이 없어요.</div>'}</article></div>`);
+  app.innerHTML=layout(`<div class="row"><div><div class="eyebrow">RESULT CHECK</div><h1 class="title">지난 결과</h1></div><button class="btn ghost" data-go="home">홈으로</button></div><div class="results"><aside class="panel"><div class="meta">${r.exam_name}</div><div class="score">${r.score}<small style="font-size:22px">점</small></div><p>${r.correct_count}/${r.total}문항 정답 · ${fmt(r.elapsed_seconds)}</p><hr style="border:0;border-top:1px solid var(--line)"><p class="meta">각 문제를 떠난 뒤 다시 돌아와 확인한 횟수를 문항별로 표시합니다.</p><p class="meta">정답이어도 확신도가 낮거나 선택지 시선 40% 이상, 오래 머문 문항은 ‘주의’로 표시됩니다.</p><button class="btn wide" id="toFeedback">전체 해석 보기 →</button></aside><article class="panel"><div class="filterbar">${[['all','전체'],['wrong','오답'],['attention','정답이지만 주의'],['bookmark','책갈피']].map(x=>`<button class="tab ${state.filter===x[0]?'active':''}" data-filter="${x[0]}">${x[1]}</button>`).join('')}</div>${rows.length?rows.map(a=>`<div class="result-row gaze-row"><strong>${a.question_no}번</strong><div><span class="badge ${a.correct?'':'bad'}">${a.correct?'정답':'오답'}</span> ${a.attention?'<span class="badge attn">주의</span>':''}<div class="meta">${a.type} · 확신 ${a.confidence||'—'} · ${fmt(a.elapsed_seconds)} · <span class="revisit-count">다시 본 횟수 ${a.revisit_count||0}회</span></div></div>${gazeBars(a.gaze,a.elapsed_seconds)}<div>${a.bookmarked?'★ 저장':''}</div></div>`).join(''):'<div class="empty">해당하는 문항이 없어요.</div>'}</article></div>`);
   document.querySelector('.content>.row .title').textContent=state.resultFresh?'결과':'지난 결과';
   document.querySelectorAll('.result-row.gaze-row>div:nth-child(2)>.meta').forEach((el,index)=>{
     const answer=rows[index];
